@@ -8,6 +8,7 @@ exec /usr/local/bin/mpv-radio \
   --ao=alsa \
   --audio-device="alsa/hw:CARD=AUDIO,DEV=0" \
   --audio-buffer=0.5 \
+  --audio-pitch-correction=no \
   --cache=yes \
   --demuxer-max-bytes=4M \
   --demuxer-max-back-bytes=0 \

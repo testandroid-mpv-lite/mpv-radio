@@ -58,8 +58,59 @@ cd "$WORKDIR/ffmpeg-${FF_VER}"
 make -j"$(nproc)"
 make install
 
-echo "=== 5. Сборка минимального mpv-radio (ALSA-only, без видео и Lua) ==="
+echo "=== 5. Патчинг mpv (встроенный DLL-регулятор дрейфа клока) ==="
 cd "$WORKDIR/mpv-${MPV_VER}"
+awk '
+/update_demuxer_properties\(mpctx\);/ && !done {
+    print
+    print "        /* Built-in DLL buffer controller for 24/7 internet radio */"
+    print "        {"
+    print "            static double last_dll_time = 0.0;"
+    print "            static double ema_cache = -1.0;"
+    print "            static double applied_speed = 1.0;"
+    print "            double now = mp_time_sec();"
+    print ""
+    print "            if (!mpctx->playback_initialized || mpctx->paused) {"
+    print "                ema_cache = -1.0;"
+    print "            } else if (now - last_dll_time >= 0.5) {"
+    print "                last_dll_time = now;"
+    print "                double cache_dur = 0.0;"
+    print ""
+    print "                if (mp_property_do(\"demuxer-cache-duration\", M_PROPERTY_GET,"
+    print "                                   &cache_dur, mpctx) == M_PROPERTY_OK) {"
+    print "                    if (ema_cache < 0.0) {"
+    print "                        ema_cache = cache_dur;"
+    print "                    } else {"
+    print "                        ema_cache = 0.15 * cache_dur + 0.85 * ema_cache;"
+    print "                    }"
+    print ""
+    print "                    const double target = 5.0;"
+    print "                    const double base   = 0.99945;"
+    print "                    double new_speed    = 1.0;"
+    print ""
+    print "                    if (ema_cache < target) {"
+    print "                        double err = ema_cache - target;"
+    print "                        double adj = err * 0.001;"
+    print "                        if (adj < -0.002)"
+    print "                            adj = -0.002;"
+    print "                        new_speed = base + adj;"
+    print "                    }"
+    print ""
+    print "                    if (fabs(new_speed - applied_speed) > 1e-5) {"
+    print "                        mp_property_do(\"speed\", M_PROPERTY_SET, &new_speed, mpctx);"
+    print "                        applied_speed = new_speed;"
+    print "                    }"
+    print "                }"
+    print "            }"
+    print "        }"
+    done = 1
+    next
+}
+{ print }
+END { if (!done) exit 1 }
+' player/playloop.c > player/playloop.c.tmp && mv player/playloop.c.tmp player/playloop.c
+
+echo "=== 6. Сборка минимального mpv-radio (ALSA-only, без видео и Lua) ==="
 PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" meson setup build \
   --buildtype=release \
   -Dlibmpv=false \
@@ -91,7 +142,7 @@ strip build/mpv
 cp build/mpv "$OUT_BIN"
 chmod 755 "$OUT_BIN"
 
-echo "=== 6. Очистка временных файлов ==="
+echo "=== 7. Очистка временных файлов ==="
 cd /
 rm -rf "$WORKDIR"
 
