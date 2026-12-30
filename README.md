@@ -53,7 +53,6 @@ exec /usr/local/bin/mpv-radio \
   --cache=yes \
   --demuxer-max-bytes=4M \
   --demuxer-max-back-bytes=0 \
-  --demuxer-readahead-secs=15 \
   --network-timeout=10 \
   --idle=yes \
   --input-ipc-server=/tmp/radio-mpv.sock
